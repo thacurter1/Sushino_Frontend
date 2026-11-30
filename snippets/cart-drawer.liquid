@@ -20,6 +20,41 @@
         <span>Subtotale prodotti:</span>
         <span id="shopify-cart-total-display" style="color: #17a5b9;">0,00 €</span>
       </div>
+      <div style="display:grid;gap:8px;margin-bottom:16px">
+        <label for="sushino-contact-phone">Numero di cellulare (obbligatorio)</label>
+        <input id="sushino-contact-phone" type="tel" autocomplete="tel" inputmode="tel" required maxlength="30" aria-describedby="sushino-phone-help sushino-phone-error" style="width:100%;min-height:44px;font:inherit;box-sizing:border-box">
+        <small id="sushino-phone-help">Il numero è necessario per contattarti per qualsiasi aggiornamento sul tuo ordine, anche in caso di ritiro al locale.</small>
+        <p id="sushino-phone-error" role="alert" style="color:#a01828;margin:0"></p>
+      </div>
+      <script>
+      (function(){
+        function initPhone(){
+          const phone=document.getElementById('sushino-contact-phone'),error=document.getElementById('sushino-phone-error'),button=document.querySelector('[data-sushino-checkout]');
+          if(!phone||!error||!button)return;
+          let saving=false,replay=false;
+          const valid=value=>/^\+?[0-9 () .-]+$/.test(value)&&value.replace(/\D/g,'').length>=7&&value.replace(/\D/g,'').length<=15;
+          phone.addEventListener('input',()=>{error.textContent='';phone.removeAttribute('aria-invalid');});
+          document.addEventListener('sushino:cart-loaded',event=>{if(!phone.value)phone.value=event.detail?.attributes?.['Sushino - Telefono']||'';});
+          button.addEventListener('click',async event=>{
+            if(replay)return;
+            event.preventDefault();event.stopImmediatePropagation();
+            if(saving)return;
+            const value=phone.value.trim();
+            if(!valid(value)){error.textContent='Inserisci un numero di telefono valido, anche per il ritiro.';phone.setAttribute('aria-invalid','true');phone.focus();return;}
+            saving=true;phone.disabled=true;error.textContent='';
+            try{
+              const response=await fetch((button.dataset.root||'/')+'cart/update.js',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({attributes:{'Sushino - Telefono':value}})});
+              if(!response.ok)throw Error('Non riesco a salvare il telefono. Riprova.');
+              const cart=await response.json();
+              if(!cart.item_count||cart.attributes?.['Sushino - Telefono']!==value)throw Error('Telefono non confermato. Riapri il carrello e riprova.');
+              replay=true;button.click();
+            }catch(e){error.textContent=e.message||'Salvataggio non riuscito. Riprova.';}
+            finally{replay=false;saving=false;phone.disabled=false;}
+          },true);
+        }
+        if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initPhone);else initPhone();
+      })();
+      </script>
       <fieldset id="sushino-service-fields" style="border:0;padding:0;margin:0 0 16px;display:grid;gap:10px">
         <legend style="font-weight:700;margin-bottom:10px">Come e quando vuoi ricevere l’ordine?</legend>
         <label for="sushino-service-mode">Modalità</label>
