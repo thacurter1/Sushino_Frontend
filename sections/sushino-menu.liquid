@@ -15,6 +15,11 @@
 
   {% paginate collections by 50 %}
   {% assign priority_handles = 'tropical-gift-card|tropical-box-pranzo|tropical-sushi-box|entree|nigiri-3-pezzi|gunkan-joe-2-pz|hosomaki-8-pz|uramaki-branzino-8-pz|uramaki-gambero-8-pz|uramaki-salmone-8-pz|uramaki-tonno-8-pz' | split: '|' %}
+  {% if section.settings.featured_collection != blank %}
+    {% assign featured_handle = section.settings.featured_collection.handle %}
+    {% assign priority_list = 'tropical-gift-card|' | append: featured_handle | append: '|tropical-box-pranzo|tropical-sushi-box|entree|nigiri-3-pezzi|gunkan-joe-2-pz|hosomaki-8-pz|uramaki-branzino-8-pz|uramaki-gambero-8-pz|uramaki-salmone-8-pz|uramaki-tonno-8-pz' %}
+    {% assign priority_handles = priority_list | split: '|' %}
+  {% endif %}
   {% assign selected_handles = '|' %}
   {% capture ordered_handles %}{% for handle in priority_handles %}{% assign category = collections[handle] %}{% if category.products_count > 0 %}{{ handle }}|{% assign selected_handles = selected_handles | append: handle | append: '|' %}{% endif %}{% endfor %}{% for category in collections %}{% assign handle_token = '|' | append: category.handle | append: '|' %}{% if category.products_count > 0 and category.handle != 'frontpage' and category.handle != 'salse' and category.handle != 'vino-e-bibite' %}{% unless selected_handles contains handle_token %}{{ category.handle }}|{% endunless %}{% endif %}{% endfor %}{% if collections['salse'].products_count > 0 %}salse|{% endif %}{% if collections['vino-e-bibite'].products_count > 0 %}vino-e-bibite|{% endif %}{% endcapture %}
   {% assign menu_handles = ordered_handles | split: '|' %}
@@ -57,6 +62,12 @@
 {% schema %}
 {
   "name": "Sushino Menu Dinamico",
-  "settings": []
+  "settings": [
+    {
+      "type": "collection",
+      "id": "featured_collection",
+      "label": "Collezione in evidenza dopo le Gift Card"
+    }
+  ]
 }
 {% endschema %}
