@@ -2,7 +2,9 @@
   "sections": {
     "menu": {
       "type": "sushino-menu",
-      "settings": {}
+      "settings": {
+        "featured_collection": "tropical-christmas-box"
+      }
     }
   },
   "order": [
