@@ -4,7 +4,9 @@
  function rome(now){return Object.fromEntries(formatter.formatToParts(now).map(p=>[p.type,p.value]));}
  function dateKey(p){return p.year+'-'+p.month+'-'+p.day;}
  function lastDate(now){const day=new Date(dateKey(rome(now))+'T12:00:00Z');day.setUTCDate(day.getUTCDate()+1);return day.toISOString().slice(0,10);}
+ const kitchenClosures=new Set(['2026-12-24','2026-12-25','2027-01-01']);
  function windows(date){
+  if(kitchenClosures.has(date))return [];
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return [];
   const d=new Date(date+'T12:00:00Z');
   if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==date)return [];
@@ -12,19 +14,14 @@
   return [...(day===0||day>=4?[[750,900]]:[]),[1170,day>=3&&day<=6?1380:1410]];
  }
  const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
- const deliveryClosures=new Set(['2026-12-24','2026-12-25','2027-01-01']);
- function deliveryClosed(mode,date){
-  return mode==='delivery' && deliveryClosures.has(date);
- }
- function slots(date,now=new Date(),lunchOnly=false,mode=''){
-  if(deliveryClosed(mode,date))return [];
+ function slots(date,now=new Date(),lunchOnly=false){
   const p=rome(now),today=dateKey(p),minimum=Number(p.hour)*60+Number(p.minute)+Number(p.second)/60+30;
   if(date<today||date>lastDate(now))return [];
   const out=[];
   for(const [start,end] of windows(date).filter(([start])=>!lunchOnly||start<900))for(let m=start;m+30<=end;m+=30){if(date>today||m>=minimum)out.push(clock(m)+'-'+clock(m+30));}
   return out;
  }
- function valid(mode,date,slot,now=new Date(),lunchOnly=false){return ['ritiro','delivery'].includes(mode)&&slots(date,now,lunchOnly,mode).includes(slot);}
+ function valid(mode,date,slot,now=new Date(),lunchOnly=false){return ['ritiro','delivery'].includes(mode)&&slots(date,now,lunchOnly).includes(slot);}
  function isLunchCart(cart,handles){return (cart.items||[]).some(item=>handles.includes(item.handle)||item.product_type==='Tropical Box Pranzo');}
  function isGiftOnlyCart(cart){const items=cart.items||[];return items.length>0&&items.every(item=>item.gift_card===true||item.handle==='tropical-gift-card');}
  function lunchNotice(date,now=new Date()){
@@ -61,11 +58,11 @@
   function populate(){
    const previous=slot.value;date.min=dateKey(rome(new Date()));date.max=lastDate(new Date());
    slot.replaceChildren(new Option('Scegli una fascia oraria',''));
-   const available=slots(date.value,new Date(),lunchOnly,mode.value);for(const s of available)slot.add(new Option(s.replace('-',' – '),s));
+   const available=slots(date.value,new Date(),lunchOnly);for(const s of available)slot.add(new Option(s.replace('-',' – '),s));
    if(available.includes(previous))slot.value=previous;
    slot.disabled=!date.value||available.length===0;
-   if(!giftOnly && deliveryClosed(mode.value,date.value)){
-    error.textContent='Consegne a domicilio sospese il 24 e 25 dicembre e il 1° gennaio. Scegli il ritiro al locale o cambia giorno.';
+   if(!giftOnly && kitchenClosures.has(date.value)){
+    error.textContent='Il 24 e 25 dicembre e il 1° gennaio siamo chiusi sia per la consegna a domicilio sia per il ritiro. Puoi preordinare per il giorno successivo alla chiusura con un giorno di anticipo.';
    }else{
     error.textContent=!giftOnly && date.value && !available.length
      ? (lunchOnly?lunchMessage():'Nessuna fascia disponibile: puoi prenotare solo per oggi o domani.') : '';
@@ -76,13 +73,13 @@
    if(busy)return;giftOnly=isGiftOnlyCart(event.detail);showServiceFields();lunchOnly=isLunchCart(event.detail,lunchHandles);const a=event.detail.attributes||{};
    if(!mode.value)mode.value=a[keys.mode]==='Ritiro'?'ritiro':a[keys.mode]==='Consegna a domicilio'?'delivery':'';
    if(!date.value)date.value=a[keys.date]||dateKey(rome(new Date()));
-   const old=slot.value||a[keys.slot];populate();if(slots(date.value,new Date(),lunchOnly,mode.value).includes(old))slot.value=old;
+   const old=slot.value||a[keys.slot];populate();if(slots(date.value,new Date(),lunchOnly).includes(old))slot.value=old;
   });
   button.addEventListener('click',async event=>{
    event.preventDefault();if(busy)return;
    if(!giftOnly&&!valid(mode.value,date.value,slot.value,new Date(),lunchOnly)){
     populate();
-    if(deliveryClosed(mode.value,date.value)){mode.focus();return;}
+    if(kitchenClosures.has(date.value)){date.focus();return;}
     error.textContent=lunchOnly?lunchMessage():'Scegli ritiro o consegna, giorno e una fascia ancora disponibile (almeno 30 minuti di anticipo).';
     (!mode.value?mode:!date.value?date:slot).focus();return;
    }
