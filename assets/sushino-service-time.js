@@ -42,7 +42,23 @@
   const action=next>lastDate(now)?'Potrai preordinarlo da '+pretty(opening.toISOString().slice(0,10))+': accettiamo preordini solo per oggi e domani.':'Scegli questa data e una fascia di pranzo disponibile.';
   return prefix+' Le Tropical Box Pranzo si possono ordinare solo a pranzo. Prossimo pranzo disponibile: '+pretty(next)+', 12:30–15:00. '+action+' Per ordinare a cena, rimuovi le box pranzo e scegli gli altri piatti del menu.';
  }
- const api={slots,valid,windows,isLunchCart,isGiftOnlyCart,lastDate,lunchNotice};
+ const giftLine='CUCINO31 - 1 BOTTIGLIA PROSECCO OMAGGIO (verificare prodotti oltre 60 EUR e maggiore eta)';
+ function dinner(date,slot,now=new Date()){
+  const local=rome(now);
+  return date==='2026-12-31'&&dateKey(local)===date&&clock(+local.hour*60 + +local.minute)>='19:30'&&slot>='19:30'&&slots(date,now).includes(slot);
+ }
+ function promo(cart,code,date,slot,now=new Date()){
+  if(!code.trim())return '';
+  if(code.trim().toUpperCase()!=='CUCINO31')return 'Codice omaggio non valido. Correggilo o svuota il campo.';
+  if(!dinner(date,slot,now))return 'Omaggio valido solo per la cena del 31 dicembre.';
+  if(cart.currency!=='EUR'||!(cart.total_price>6000)||isGiftOnlyCart(cart))return 'Servono almeno 60,01 € di prodotti dopo gli sconti, consegna esclusa. Aggiungi prodotti o cancella il codice.';
+  return giftLine;
+ }
+ function orderNote(note,apply){
+  const clean=(note||'').split('\n').filter(line=>line!==giftLine).join('\n');
+  return apply?[giftLine,clean].filter(Boolean).join('\n'):clean;
+ }
+ const api={slots,valid,windows,isLunchCart,isGiftOnlyCart,lastDate,lunchNotice,dinner,promo,orderNote,giftLine};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  root.SushinoServiceTime=api;
  if(typeof document==='undefined')return;
@@ -51,6 +67,17 @@
   if(!mode||!date||!slot||!button||mode.dataset.ready)return;
   mode.dataset.ready='true';let busy=false,lunchOnly=false,giftOnly=false;
   const serviceFields=document.getElementById('sushino-service-fields');
+  const panel=document.getElementById('capodanno'),input=document.getElementById('capodanno-code'),info=document.getElementById('capodanno-info');
+  let latestCart={};
+  function showPromo(){
+   if(!panel)return;
+   panel.hidden=giftOnly||!dinner(date.value,slot.value);
+   if(panel.hidden){input.value='';return;}
+   const result=promo(latestCart,input.value,date.value,slot.value);
+   info.textContent=result===giftLine?'Una bottiglia di Prosecco in omaggio per ordine, solo per maggiorenni. Non reinserire il codice al pagamento.':result||'Valido sopra 60 € di prodotti, consegna esclusa. Solo per maggiorenni.';
+  }
+  slot.addEventListener('change',showPromo);
+  input?.addEventListener('input',showPromo);
   function showServiceFields(){if(serviceFields)serviceFields.hidden=giftOnly;for(const field of [mode,date,slot])field.required=!giftOnly;}
   const lunchHandles=(button.dataset.lunchHandles||'').split(',').filter(Boolean);
   const lunchMessage=()=>lunchNotice(date.value,new Date())||'Le Tropical Box Pranzo sono disponibili solo giovedì, venerdì, sabato e domenica, dalle 12:30 alle 15:00. Scegli una fascia di pranzo oppure rimuovi le box pranzo.';
@@ -61,6 +88,7 @@
    const available=slots(date.value,new Date(),lunchOnly);for(const s of available)slot.add(new Option(s.replace('-',' – '),s));
    if(available.includes(previous))slot.value=previous;
    slot.disabled=!date.value||available.length===0;
+   showPromo();
    if(!giftOnly && kitchenClosures.has(date.value)){
     error.textContent='Il 24 e 25 dicembre e il 1° gennaio siamo chiusi sia per la consegna a domicilio sia per il ritiro. Puoi preordinare per il giorno successivo alla chiusura con un giorno di anticipo.';
    }else{
@@ -73,7 +101,10 @@
    if(busy)return;giftOnly=isGiftOnlyCart(event.detail);showServiceFields();lunchOnly=isLunchCart(event.detail,lunchHandles);const a=event.detail.attributes||{};
    if(!mode.value)mode.value=a[keys.mode]==='Ritiro'?'ritiro':a[keys.mode]==='Consegna a domicilio'?'delivery':'';
    if(!date.value)date.value=a[keys.date]||dateKey(rome(new Date()));
+   latestCart=event.detail;
    const old=slot.value||a[keys.slot];populate();if(slots(date.value,new Date(),lunchOnly).includes(old))slot.value=old;
+   if(!input?.value&&latestCart.note?.split('\n').includes(giftLine)&&dinner(date.value,slot.value)&&input)input.value='CUCINO31';
+   showPromo();
   });
   button.addEventListener('click',async event=>{
    event.preventDefault();if(busy)return;
@@ -92,7 +123,7 @@
      const latest=await check.json();
      if(!isGiftOnlyCart(latest)){giftOnly=false;showServiceFields();lunchOnly=isLunchCart(latest,lunchHandles);populate();throw Error('Il carrello contiene anche cibo: scegli ritiro o consegna e una fascia oraria.');}
      const attributes={[keys.mode]:'',[keys.date]:'',[keys.slot]:''};
-     const saved=await fetch(base+'cart/update.js',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({attributes})});
+     const saved=await fetch(base+'cart/update.js',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({attributes,note:orderNote(latest.note,false)})});
      if(!saved.ok)throw Error('Non riesco ad aggiornare il carrello. Riprova.');
      const confirmed=await saved.json();
      if(!confirmed.item_count||!isGiftOnlyCart(confirmed)||Object.entries(attributes).some(([k,v])=>(confirmed.attributes?.[k]||'')!==v))throw Error('Il carrello è cambiato: riaprilo e riprova.');
@@ -100,9 +131,15 @@
     }
     const attributes={[keys.mode]:mode.value==='ritiro'?'Ritiro':'Consegna a domicilio',[keys.date]:date.value,[keys.slot]:slot.value};
     const base=button.dataset.root||'/';
-    const response=await fetch(base+'cart/update.js',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({attributes})});
+    const current=button.sushinoVerifiedCart||latestCart;
+    const code=input?.value||'';
+    const result=promo(current,code,date.value,slot.value);
+    if(result&&result!==giftLine)throw Error(result);
+    const note=orderNote(current.note,result===giftLine);
+    const response=await fetch(base+'cart/update.js',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({attributes,...(note!==(current.note||'')?{note}:{})})});
     if(!response.ok)throw Error('Non riesco a salvare l’orario. Riprova.');
     const cart=await response.json();
+    if((cart.note||'')!==note||promo(cart,code,date.value,slot.value)!==result)throw Error('Carrello cambiato. Riaprilo e verifica il codice omaggio.');
     if(!cart.item_count||Object.entries(attributes).some(([k,v])=>cart.attributes?.[k]!==v))throw Error('Carrello o orario non confermato. Riapri il carrello e riprova.');
     lunchOnly=isLunchCart(cart,lunchHandles);
     if(!valid(mode.value,date.value,slot.value,new Date(),lunchOnly)){populate();throw Error(lunchOnly?lunchMessage():'La fascia è scaduta durante il salvataggio. Scegli un nuovo orario.');}
