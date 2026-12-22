@@ -42,14 +42,14 @@
   const action=next>lastDate(now)?'Potrai preordinarlo da '+pretty(opening.toISOString().slice(0,10))+': accettiamo preordini solo per oggi e domani.':'Scegli questa data e una fascia di pranzo disponibile.';
   return prefix+' Le Tropical Box Pranzo si possono ordinare solo a pranzo. Prossimo pranzo disponibile: '+pretty(next)+', 12:30–15:00. '+action+' Per ordinare a cena, rimuovi le box pranzo e scegli gli altri piatti del menu.';
  }
- const giftLine='CUCINO31 - 1 BOTTIGLIA PROSECCO OMAGGIO (verificare prodotti oltre 60 EUR e maggiore eta)';
+ const giftLine='SUSHINO31 - 1 BOTTIGLIA PROSECCO OMAGGIO (verificare prodotti oltre 60 EUR e maggiore eta)';
  function dinner(date,slot,now=new Date()){
   const local=rome(now);
   return date==='2026-12-31'&&dateKey(local)===date&&clock(+local.hour*60 + +local.minute)>='19:30'&&slot>='19:30'&&slots(date,now).includes(slot);
  }
  function promo(cart,code,date,slot,now=new Date()){
   if(!code.trim())return '';
-  if(code.trim().toUpperCase()!=='CUCINO31')return 'Codice omaggio non valido. Correggilo o svuota il campo.';
+  if(code.trim().toUpperCase()!=='SUSHINO31')return 'Codice omaggio non valido. Correggilo o svuota il campo.';
   if(!dinner(date,slot,now))return 'Omaggio valido solo per la cena del 31 dicembre.';
   if(cart.currency!=='EUR'||!(cart.total_price>6000)||isGiftOnlyCart(cart))return 'Servono almeno 60,01 € di prodotti dopo gli sconti, consegna esclusa. Aggiungi prodotti o cancella il codice.';
   return giftLine;
@@ -103,7 +103,7 @@
    if(!date.value)date.value=a[keys.date]||dateKey(rome(new Date()));
    latestCart=event.detail;
    const old=slot.value||a[keys.slot];populate();if(slots(date.value,new Date(),lunchOnly).includes(old))slot.value=old;
-   if(!input?.value&&latestCart.note?.split('\n').includes(giftLine)&&dinner(date.value,slot.value)&&input)input.value='CUCINO31';
+   if(!input?.value&&latestCart.note?.split('\n').includes(giftLine)&&dinner(date.value,slot.value)&&input)input.value='SUSHINO31';
    showPromo();
   });
   button.addEventListener('click',async event=>{
